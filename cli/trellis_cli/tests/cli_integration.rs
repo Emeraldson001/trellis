@@ -1016,3 +1016,110 @@ fn test_init_runs_against_mock() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+// ---------------------------------------------------------------------------
+// #907: -v / -vv trace output
+// ---------------------------------------------------------------------------
+
+/// The source key configured for the mock runs; it must never be echoed.
+fn test_source_key() -> String {
+    "SBCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWX".to_string()
+}
+
+#[test]
+fn test_verbose_flag_prints_attempt_trace_to_stderr() {
+    let output = trellis_cmd()
+        .args([
+            "-v",
+            "status",
+            "--agreement-id",
+            "0000000000000000000000000000000000000000000000000000000000000001",
+        ])
+        .output()
+        .expect("failed to execute trellis");
+
+    assert!(
+        output.status.success(),
+        "status -v should succeed\nstderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("attempt") || stderr.contains("Attempt"),
+        "-v should print attempt trace lines to stderr\nstderr: {stderr}"
+    );
+    assert!(
+        !stderr.contains(&test_source_key()),
+        "secret key must never appear in trace output\nstderr: {stderr}"
+    );
+}
+
+#[test]
+fn test_very_verbose_flag_adds_command_and_timing() {
+    let output = trellis_cmd()
+        .args([
+            "-vv",
+            "status",
+            "--agreement-id",
+            "0000000000000000000000000000000000000000000000000000000000000001",
+        ])
+        .output()
+        .expect("failed to execute trellis");
+
+    assert!(
+        output.status.success(),
+        "status -vv should succeed\nstderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("attempt") || stderr.contains("Attempt"),
+        "-vv should still print attempt trace lines\nstderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("stellar") || stderr.contains("command"),
+        "-vv should print the command being run\nstderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("ms") || stderr.contains("elapsed") || stderr.contains("took"),
+        "-vv should print timing information\nstderr: {stderr}"
+    );
+    assert!(
+        !stderr.contains(&test_source_key()),
+        "secret key must never appear in trace output\nstderr: {stderr}"
+    );
+}
+
+#[test]
+fn test_quiet_suppresses_trace_even_with_verbose_flags() {
+    for flag in ["-v", "-vv"] {
+        let output = trellis_cmd()
+            .args([
+                flag,
+                "--quiet",
+                "status",
+                "--agreement-id",
+                "0000000000000000000000000000000000000000000000000000000000000001",
+            ])
+            .output()
+            .expect("failed to execute trellis");
+
+        assert!(
+            output.status.success(),
+            "status {flag} --quiet should succeed\nstderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !stderr.contains("attempt") && !stderr.contains("Attempt"),
+            "--quiet must suppress trace output even with {flag}\nstderr: {stderr}"
+        );
+        assert!(
+            !stderr.contains(&test_source_key()),
+            "secret key must never appear in output\nstderr: {stderr}"
+        );
+    }
+}
